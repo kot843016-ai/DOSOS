@@ -1,28 +1,13 @@
-; ============================================================
-;
-; Stage:        6
-; Architecture: x86 (16-bit real mode)
-; Assembler:    FASM
-; Filesystem:   FAT12
-; Executable:   DX16
-;
+; Ver:0.6
+; Architecture:x86_16-32
 ; Description:
-;   An independent experimental operating system with
-;   a DOS-like command-line interface, filesystem support
-;   and custom executable format.
-;
 ; License: GNU GPL v3.0
 ; Repository: https://github.com/kot843016-ai/DOSOS
-;
-; ============================================================
-
 format binary
 
-KSECT    = 48                   ; kernel size in sectors (48 * 512 = 24 KB)
+KSECT    = 48                   ; kernel size in sectors 
 KBASE    = 0x8000               ; kernel is loaded at 0000:8000
 
-; Layout of the generated image (only used to build the empty FAT12 disk;
-; the kernel itself reads everything from the BPB at run time)
 RSV      = 1 + KSECT            ; reserved sectors = boot sector + kernel
 FATSEC   = 9
 ROOTSEC  = 14
@@ -30,7 +15,6 @@ ROOTLBA  = RSV + 2*FATSEC
 DATALBA  = ROOTLBA + ROOTSEC
 NCLUS    = 2880 - DATALBA
 
-; real-mode memory map (segment 0 unless noted)
 FATBUF   = 0x1000               ; whole FAT (up to 9 sectors)
 DIRBUF   = 0x3000               ; current directory (up to 14 sectors)
 SECBUF   = 0x5000               ; one sector for TYPE
@@ -67,9 +51,7 @@ E_DENIED   = 8
 E_EOF      = 9
 E_BADFN    = 10
 
-; ------------------------------------------------------------
 ;  Boot sector (real mode, loaded by BIOS at 0000:7C00)
-; ------------------------------------------------------------
 org 0x7C00
 use16
 
@@ -113,7 +95,7 @@ start:
 .sector:
         mov     byte [tries], 3
 .try:
-        mov     ax, [lba]               ; LBA -> CHS (18 sectors/track, 2 heads)
+        mov     ax, [lba]               ; LBA -> CHS 
         xor     dx, dx
         mov     si, 18
         div     si
@@ -164,15 +146,13 @@ bmsg_load db 'Loading DOSOS...', 13, 10, 0
 bmsg_err  db 'Disk read error!', 13, 10, 0
 bootdrv   db 0
 tries     db 0
-lba       dw 1                          ; kernel starts at LBA 1
+lba       dw 1                          ; kernel starts 
 cnt       dw KSECT
 
 times 510-($-$$) db 0
 dw 0xAA55
 
-; ------------------------------------------------------------
 ;  Kernel (16-bit, loaded at 0000:8000; ds = es = ss = 0 inside the kernel)
-; ------------------------------------------------------------
 org KBASE
 use16
 
@@ -187,7 +167,6 @@ kstart:
         cld
         mov     [drive], dl
 
-        ; --- geometry from the BPB of the boot sector (still at 0000:7C00) ---
         cmp     word [0x7C0B], 512
         jne     bad_fs
         mov     al, [0x7C0D]
@@ -256,9 +235,7 @@ bad_fs:
         hlt
         jmp     .h
 
-; ------------------------------------------------------------
-;  Unreal mode: GS gets a 4 GB limit and keeps it in real mode
-; ------------------------------------------------------------
+;  Unreal mode
 unreal_enter:
         push    eax
         pushf
@@ -289,9 +266,7 @@ ugdtr:
         dw 2*8 - 1
         dd ugdt
 
-; ------------------------------------------------------------
 ;  Interrupt vectors: INT 0x60 (programs), INT 0 and 6 (faults)
-; ------------------------------------------------------------
 install_vectors:
         cli
         mov     word [0x60*4], int60
@@ -421,9 +396,7 @@ int60:
 .xe:
         iret
 
-; ------------------------------------------------------------
 ;  Console through the BIOS
-; ------------------------------------------------------------
 putc:                                   ; al = character (10 = new line, 8 = backspace)
         push    ax
         push    bx
@@ -551,9 +524,7 @@ print_hex32:                            ; eax printed as 8 hex digits
         pop     eax
         ret
 
-; ------------------------------------------------------------
 ;  Memory map
-; ------------------------------------------------------------
 mem_detect:
         mov     word [e820_n], 0
         mov     dword [ext_kb_fb], 0
@@ -561,7 +532,7 @@ mem_detect:
         mov     di, e820buf
 .l:
         mov     eax, 0xE820
-        mov     edx, 0x534D4150         ; 'SMAP'
+        mov     edx, 0x534D4150         ; smap
         mov     ecx, 24
         int     0x15
         jc      .done
@@ -612,9 +583,7 @@ mem_summary:                            ; ext_kb = usable KB above 1 MB
         mov     [ext_kb], eax
         ret
 
-; ------------------------------------------------------------
 ;  Disk (BIOS INT 13h, CHS from the BPB)
-; ------------------------------------------------------------
 
 ; ax = LBA, es:bx = destination (512 bytes). CF = 1 on error. Registers preserved.
 read_sector:
@@ -900,7 +869,7 @@ parse_name:
         popa
         ret
 
-; --- sequential file reading ---
+; sequential file reading
 ; ff_open: opens fname83 in the current directory.
 ; CF = 1: ax -> error message (0 = already shown)
 ff_open:
@@ -966,9 +935,7 @@ ff_read:
         stc
         ret
 
-; ------------------------------------------------------------
-;  Shell
-; ------------------------------------------------------------
+;  shell
 print_prompt:
         mov     si, msg_drive
         call    puts
@@ -1125,11 +1092,9 @@ split_cmd:
         mov     [cmdargs], si
         ret
 
-; ------------------------------------------------------------
 ;  Running programs: NAME[.BIN], header 'DX16', entry point at offset 4
 ;  The program is loaded to PROGSEG:0000 and runs with cs = ds = es = ss = PROGSEG,
 ;  si -> command line arguments, sp = PROGSP. It ends with INT 0x60 / ah = 0 or retf.
-; ------------------------------------------------------------
 try_run:
         mov     si, cmdword
         call    parse_name
@@ -1249,9 +1214,7 @@ prog_return:                            ; reached by retf, INT 0x60 exit or a fa
         pop     ds
         ret
 
-; ------------------------------------------------------------
 ;  Commands (si -> arguments)
-; ------------------------------------------------------------
 do_help:
         mov     si, msg_help
         call    puts
@@ -1561,9 +1524,7 @@ do_cd:
         call    puts
         ret
 
-; ------------------------------------------------------------
 ;  Writing to the disk
-; ------------------------------------------------------------
 
 ; ax = LBA, es:bx = source (512 bytes). CF = 1 on error. Registers preserved.
 write_sector:
@@ -2354,9 +2315,7 @@ do_rd:
 .ret:
         ret
 
-; ------------------------------------------------------------
-;  Paths
-; ------------------------------------------------------------
+;paths
 copystr:                                ; si -> di, including the terminating zero
         lodsb
         stosb
@@ -2758,7 +2717,6 @@ do_dir_w:                               ; DIR [path]
         call    path_leave
         ret
 
-; ------------------------------------------------------------
 ;  File API for programs (INT 0x60, ah = function; CF = 1 on error with ax = code)
 ;    20  open for reading : ds:dx = path               -> ax = handle
 ;    21  create / truncate: ds:dx = path               -> ax = handle (write only)
@@ -2772,7 +2730,6 @@ do_dir_w:                               ; DIR [path]
 ;    2A  get current dir  : es:di = buffer (\DIR\SUB, "\" = root)
 ;    2B  change dir       : ds:dx = path
 ;  At most 4 files are open at a time; files still open when the program ends are closed.
-; ------------------------------------------------------------
 file_api:
         pusha
         push    ds
@@ -3431,9 +3388,7 @@ fa_chdir:
         stc
         ret
 
-; ------------------------------------------------------------
 ;  Data
-; ------------------------------------------------------------
 cmdtab:
         dw c_help,   do_help
         dw c_ver,    do_ver
@@ -3618,9 +3573,7 @@ e820buf:  times 24*32 db 0
 ; pad the kernel to a whole number of sectors (error here = kernel too big)
 times KSECT*512 - ($ - $$) db 0
 
-; ------------------------------------------------------------
 ;  Rest of the FAT12 floppy: FAT1, FAT2, root directory, data area
-; ------------------------------------------------------------
 db 0xF0, 0xFF, 0xFF
 times FATSEC*512 - 3 db 0
 db 0xF0, 0xFF, 0xFF
